@@ -6,6 +6,7 @@ from typing import Any
 from sqlalchemy import (
     JSON,
     Boolean,
+    CheckConstraint,
     DateTime,
     Enum,
     ForeignKey,
@@ -85,6 +86,9 @@ class Milestone(TimestampMixin, Base):
     target_level: Mapped[int] = mapped_column(Integer)
     reward_coins: Mapped[int] = mapped_column(Integer)
     offer: Mapped[Offer] = relationship(back_populates="milestones")
+    question: Mapped["ChallengeQuestion | None"] = relationship(
+        back_populates="milestone", uselist=False, cascade="all, delete-orphan"
+    )
 
 
 class UserOffer(Base):
@@ -159,3 +163,33 @@ class ProcessingJob(TimestampMixin, Base):
         DateTime(timezone=True), server_default=func.now()
     )
     locked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class ChallengeQuestion(TimestampMixin, Base):
+    __tablename__ = "challenge_questions"
+    __table_args__ = (CheckConstraint("correct_option >= 0", name="ck_question_correct_option"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    milestone_id: Mapped[int] = mapped_column(
+        ForeignKey("milestones.id", ondelete="CASCADE"), unique=True, index=True
+    )
+    prompt: Mapped[str] = mapped_column(Text)
+    options: Mapped[list[str]] = mapped_column(JSON)
+    correct_option: Mapped[int] = mapped_column(Integer)
+    milestone: Mapped[Milestone] = relationship(back_populates="question")
+
+
+class ChallengeAttempt(TimestampMixin, Base):
+    __tablename__ = "challenge_attempts"
+    __table_args__ = (
+        CheckConstraint("selected_option >= 0", name="ck_attempt_selected_option"),
+        Index("ix_challenge_attempt_participation_question", "user_offer_id", "question_id"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_offer_id: Mapped[int] = mapped_column(
+        ForeignKey("user_offers.id", ondelete="CASCADE"), index=True
+    )
+    question_id: Mapped[int] = mapped_column(
+        ForeignKey("challenge_questions.id", ondelete="CASCADE"), index=True
+    )
+    selected_option: Mapped[int] = mapped_column(Integer)
+    is_correct: Mapped[bool] = mapped_column(Boolean)

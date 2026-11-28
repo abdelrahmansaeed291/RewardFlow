@@ -44,6 +44,38 @@ class UserOfferOut(BaseModel):
     earned_coins: int = 0
 
 
+class ChallengeStageOut(BaseModel):
+    milestone_id: int
+    name: str
+    reward_coins: int
+    prompt: str | None
+    options: list[str]
+    earned: bool
+    unlocked: bool
+    attempts: int
+
+
+class ChallengeOut(BaseModel):
+    participation_id: int
+    offer_title: str
+    earned_coins: int
+    total_coins: int
+    completed: bool
+    stages: list[ChallengeStageOut]
+
+
+class ChallengeAnswer(BaseModel):
+    selected_option: int = Field(ge=0, le=20)
+
+
+class ChallengeAnswerResult(BaseModel):
+    correct: bool
+    status: str
+    message: str
+    event_id: str | None = None
+    reward_coins: int = 0
+
+
 class WebhookEvent(BaseModel):
     event_id: str = Field(min_length=1, max_length=128)
     tracking_id: str = Field(min_length=1, max_length=64)

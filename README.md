@@ -5,6 +5,7 @@ RewardFlow is a full-stack virtual reward platform built as an interview-ready d
 ## Highlights
 
 - Responsive React 19 + TypeScript dashboard with Tailwind, React Router, TanStack Query, Axios, and Lucide.
+- Interactive questions for every seeded offer, with sequential milestone unlocking and automatic wallet credit after a correct answer.
 - FastAPI modular monolith with typed schemas, OpenAPI, Argon2 passwords, short-lived HttpOnly JWT cookies, CSRF protection, CORS, and role checks.
 - PostgreSQL durable queue claimed through `FOR UPDATE SKIP LOCKED`, abandoned-lock recovery, bounded exponential retries, and dead-letter state.
 - Exactly-once milestone credit enforced by `UNIQUE (user_offer_id, milestone_id)`; wallet and ledger update together in one transaction.
@@ -104,7 +105,7 @@ The second script sends one event ID five times concurrently. One event/job is p
 |---|---|
 | Auth | `POST /api/auth/register`, `POST /login`, `POST /logout`, `GET /me` |
 | Offers | `GET /api/offers`, `GET /api/offers/{id}`, `POST /api/offers/{id}/start` |
-| Progress | `GET /api/users/me/offers`, `GET /api/users/me/offers/{id}` |
+| Progress | `GET /api/users/me/offers`, `GET /api/users/me/offers/{id}`, `GET /api/users/me/offers/{id}/challenge`, `POST /api/users/me/offers/{id}/challenge/{milestone_id}/submit` |
 | Wallet | `GET /api/wallet`, `GET /api/wallet/transactions` |
 | Provider | `POST /api/webhooks/completion` |
 | Admin | overview, event list, offer/milestone creation, protected simulator |
@@ -116,7 +117,7 @@ The production path is an Ubuntu LTS EC2 host using Docker Compose, ECR images, 
 
 ## Demo walkthrough
 
-See [Interview guide](docs/INTERVIEW_GUIDE.md). The shortest path is: seed → create admin → register user → start Puzzle Adventure → copy tracking ID → log in as admin → simulate `level_5` → wait for worker → inspect event and wallet → repeat the same event ID → show one ledger entry → open Swagger and CI.
+See [Interview guide](docs/INTERVIEW_GUIDE.md). The shortest user path is: seed, register or log in, start any offer, answer its unlocked question, and watch the worker credit the milestone coins to the wallet. Submit the same milestone again to demonstrate idempotency. The admin simulator remains available for demonstrating signed provider events and event auditing.
 
 ## Screenshots
 
