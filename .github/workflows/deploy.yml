@@ -1,0 +1,42 @@
+name: Deploy
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      image_tag: {description: "Immutable image tag", required: true}
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  deploy:
+    environment: production
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - uses: aws-actions/amazon-ecr-login@v2
+      - name: Build and push immutable images
+        env:
+          REGISTRY: ${{ secrets.ECR_REGISTRY }}
+          TAG: ${{ inputs.image_tag || github.sha }}
+        run: |
+          [[ "$TAG" =~ ^[A-Za-z0-9._-]{1,128}$ ]] || { echo "Invalid image tag"; exit 1; }
+          docker build -t "$REGISTRY/rewardflow-backend:$TAG" backend
+          docker build -t "$REGISTRY/rewardflow-frontend:$TAG" frontend
+          docker push "$REGISTRY/rewardflow-backend:$TAG"
+          docker push "$REGISTRY/rewardflow-frontend:$TAG"
+      - name: Deploy through AWS Systems Manager
+        env:
+          INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+          REGION: ${{ vars.AWS_REGION }}
+          TAG: ${{ inputs.image_tag || github.sha }}
+        run: >-
+          aws ssm send-command --region "$REGION" --instance-ids "$INSTANCE_ID"
+          --document-name AWS-RunShellScript
+          --parameters commands="cd /opt/rewardflow && sed -i 's/^IMAGE_TAG=.*/IMAGE_TAG=$TAG/' .env && docker compose pull && docker compose run --rm migrate && docker compose up -d --remove-orphans && curl --fail --retry 12 --retry-delay 5 https://\$DOMAIN/api/ready"
+          --cloud-watch-output-config CloudWatchOutputEnabled=true
+

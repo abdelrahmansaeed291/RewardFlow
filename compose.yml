@@ -1,0 +1,91 @@
+name: rewardflow
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks: [data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  migrate:
+    image: ${BACKEND_IMAGE:-rewardflow-backend}:${IMAGE_TAG:-latest}
+    build: ./backend
+    command: ["alembic", "upgrade", "head"]
+    environment: &backend_env
+      DATABASE_URL: ${DATABASE_URL}
+      JWT_SECRET: ${JWT_SECRET}
+      WEBHOOK_SECRET: ${WEBHOOK_SECRET}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost}
+      ENVIRONMENT: ${ENVIRONMENT:-production}
+    depends_on:
+      postgres: {condition: service_healthy}
+    networks: [data]
+    restart: "no"
+
+  backend:
+    image: ${BACKEND_IMAGE:-rewardflow-backend}:${IMAGE_TAG:-latest}
+    build: ./backend
+    restart: unless-stopped
+    environment: *backend_env
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    networks: [web, data]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/ready')"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  worker:
+    image: ${BACKEND_IMAGE:-rewardflow-backend}:${IMAGE_TAG:-latest}
+    build: ./backend
+    command: ["python", "-m", "app.worker"]
+    restart: unless-stopped
+    environment: *backend_env
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    networks: [data]
+
+  frontend:
+    image: ${FRONTEND_IMAGE:-rewardflow-frontend}:${IMAGE_TAG:-latest}
+    build: ./frontend
+    restart: unless-stopped
+    networks: [web]
+
+  caddy:
+    image: caddy:2.9-alpine
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      backend: {condition: service_healthy}
+      frontend: {condition: service_healthy}
+    networks: [web]
+
+networks:
+  web:
+  data:
+    internal: true
+volumes:
+  postgres_data:
+  caddy_data:
+  caddy_config:
+
