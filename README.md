@@ -1,8 +1,32 @@
 # RewardFlow
 
-RewardFlow is a full-stack virtual reward platform built as an interview-ready demonstration of secure event ingestion, durable background processing, and concurrency-safe wallet updates. Users discover offers, track milestone progress, and receive virtual coins. Administrators manage the catalog, inspect provider events, and run a protected simulator. There are no payments and coins have no cash value.
+RewardFlow is a full-stack offer and virtual reward platform. Users start challenges, answer milestone questions, track their progress, and receive coins after the background worker verifies each completion.
 
-## Highlights
+> **Live production app:** [https://rewardflow.duckdns.org](https://rewardflow.duckdns.org)
+>
+> **API documentation:** [https://rewardflow.duckdns.org/api/docs](https://rewardflow.duckdns.org/api/docs)
+
+The project demonstrates secure authentication, durable event processing, idempotent rewards, a concurrency-safe wallet ledger, and a production Docker deployment on AWS EC2. Coins are virtual and have no cash value.
+
+## Screenshots
+
+### Landing page
+
+![RewardFlow landing page](docs/screenshots/landing.png)
+
+### Progress overview
+
+![RewardFlow user dashboard](docs/screenshots/dashboard.png)
+
+### Offer catalog
+
+![RewardFlow offer catalog](docs/screenshots/offers.png)
+
+### Interactive challenge
+
+![RewardFlow interactive challenge](docs/screenshots/challenge.png)
+
+## Key features
 
 - Responsive React 19 + TypeScript dashboard with Tailwind, React Router, TanStack Query, Axios, and Lucide.
 - Interactive questions for every seeded offer, with sequential milestone unlocking and automatic wallet credit after a correct answer.
@@ -11,6 +35,17 @@ RewardFlow is a full-stack virtual reward platform built as an interview-ready d
 - Exactly-once milestone credit enforced by `UNIQUE (user_offer_id, milestone_id)`; wallet and ledger update together in one transaction.
 - Raw-body HMAC-SHA256 provider verification, constant-time comparison, timestamp tolerance, size limit, and in-process rate limiting.
 - Production Docker Compose, non-root images, Caddy TLS, GitHub Actions CI, ECR/SSM deployment workflow, seed/admin/demo tools.
+
+## Technology stack
+
+| Layer | Technology |
+|---|---|
+| Frontend | React 19, TypeScript, Vite, Tailwind CSS, TanStack Query |
+| API | FastAPI, Pydantic, SQLAlchemy, Alembic |
+| Data | PostgreSQL 17 |
+| Background processing | PostgreSQL-backed durable queue and Python worker |
+| Authentication | Argon2 passwords, JWT HttpOnly cookies, CSRF protection |
+| Infrastructure | Docker Compose, Caddy, AWS EC2, GitHub Actions |
 
 ## Architecture
 
@@ -28,24 +63,54 @@ The API is a modular monolith: routers are the transport layer, services own rew
 
 ## Quick start with Docker
 
-Requirements: Docker Engine with Compose v2 and ports 80/443 available.
+You need Docker Engine with Docker Compose v2.
 
 ```bash
 cp .env.example .env
-# Replace every placeholder secret in .env. DATABASE_URL must use the same DB password.
-docker compose build
-docker compose up -d
-docker compose run --rm backend python -m app.seed
-docker compose run --rm backend python -m app.create_admin
+# PowerShell: Copy-Item .env.example .env
+
+# Replace the placeholder secrets in .env before continuing.
+docker compose up -d --build
+docker compose exec backend python -m app.seed
 ```
 
-Open `http://localhost`; API documentation is at `http://localhost/api/docs`. `postgres` is isolated on the internal data network and has no public port. For source-mounted development:
+Open [http://localhost](http://localhost). Swagger is available at [http://localhost/api/docs](http://localhost/api/docs).
+
+The normal demo flow is:
+
+1. Register an account.
+2. Open **Explore** and select an offer.
+3. Start the challenge and answer the unlocked question.
+4. Wait for the worker to credit the reward.
+5. Check the updated progress card and wallet transaction.
+
+PostgreSQL stays on an internal Docker network and is not published to the host. To stop the application without deleting data:
+
+```bash
+docker compose down
+```
+
+For source-mounted development:
 
 ```bash
 docker compose -f compose.yml -f compose.dev.yml up --build
 ```
 
 The Vite UI is then available at `http://localhost:5173`, with API proxying to port 8000.
+
+### Important environment variables
+
+| Variable | Purpose |
+|---|---|
+| `POSTGRES_PASSWORD` | Password for the PostgreSQL container |
+| `DATABASE_URL` | SQLAlchemy connection string; its password must match PostgreSQL |
+| `JWT_SECRET` | Signs authentication tokens |
+| `WEBHOOK_SECRET` | Verifies signed provider completion events |
+| `DOMAIN` | Hostname served by Caddy |
+| `COOKIE_SECURE` | Set to `true` when the application uses HTTPS |
+| `CORS_ORIGINS` | Allowed frontend origins |
+
+Never commit `.env` or reuse the same value for independent secrets.
 
 ## Local development without containers
 
@@ -113,15 +178,26 @@ The second script sends one event ID five times concurrently. One event/job is p
 
 ## Deployment
 
-The production path is an Ubuntu LTS EC2 host using Docker Compose, ECR images, AWS OIDC, Systems Manager, Caddy, and a domain. No cloud resources are created automatically. Follow [Deployment](docs/DEPLOYMENT.md) for provisioning, secrets, backups, rollout, health verification, and rollback.
+The current production deployment is live at [rewardflow.duckdns.org](https://rewardflow.duckdns.org).
+
+| Item | Production configuration |
+|---|---|
+| Cloud | AWS EC2, Frankfurt (`eu-central-1`) |
+| Host | Ubuntu 26.04 LTS on `t3.small` |
+| Runtime | Docker Engine and Docker Compose |
+| Proxy | Caddy 2.9 |
+| TLS | Automatic Let's Encrypt certificate and renewal |
+| Public ports | `80` redirects to `443`; application traffic uses HTTPS |
+| Private services | FastAPI, PostgreSQL, frontend, and worker communicate over Docker networks |
+| Database | PostgreSQL 17 with a persistent Docker volume |
+
+Caddy terminates TLS and routes `/api/*` to FastAPI while all other paths go to the React frontend. PostgreSQL and the backend port are not exposed publicly. Production secrets live only in the protected EC2 `.env` file and are never committed.
+
+See [Deployment](docs/DEPLOYMENT.md) for provisioning, secrets, backups, rollout, health verification, and rollback.
 
 ## Demo walkthrough
 
 See [Interview guide](docs/INTERVIEW_GUIDE.md). The shortest user path is: seed, register or log in, start any offer, answer its unlocked question, and watch the worker credit the milestone coins to the wallet. Submit the same milestone again to demonstrate idempotency. The admin simulator remains available for demonstrating signed provider events and event auditing.
-
-## Screenshots
-
-Add deployment-specific screenshots under `docs/screenshots/`: landing, dashboard, offer detail, wallet, and admin event stream. The app itself is complete without checked-in binary assets; its illustrations are original CSS/SVG-style geometry.
 
 ## Limitations and next steps
 
